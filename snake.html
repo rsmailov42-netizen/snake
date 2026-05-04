@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>🐍 Змейка</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            background: #0f172a; display: flex; justify-content: center;
+            align-items: center; min-height: 100vh; font-family: 'Segoe UI', sans-serif;
+            touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+        }
+        #gameWrapper {
+            background: #1e293b; border-radius: 24px; padding: 20px 15px 25px;
+            border: 3px solid #334155; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+            display: flex; flex-direction: column; align-items: center; gap: 12px;
+            max-width: 420px; width: 100%; position: relative;
+        }
+        #fsBtn {
+            position: absolute; top: 10px; right: 10px; z-index: 10;
+            background: rgba(0,0,0,0.6); color: white; border: 1px solid #555;
+            padding: 5px 9px; border-radius: 5px; cursor: pointer; font-size: 15px;
+        }
+        canvas {
+            display: block; background: #0f3460; border-radius: 12px;
+            border: 2px solid #475569; width: 100%; height: auto; aspect-ratio: 1/1; max-width: 380px;
+        }
+        #scoreBoard {
+            display: flex; justify-content: space-between; width: 100%; max-width: 380px;
+            color: #e2e8f0; font-size: 18px; font-weight: 700; gap: 15px;
+        }
+        #scoreBoard span { background: #334155; padding: 8px 18px; border-radius: 20px; white-space: nowrap; }
+        #scoreBoard span:first-child { color: #f59e0b; }
+        #scoreBoard span:last-child { color: #e94560; }
+        #dpad {
+            display: grid; grid-template-columns: 70px 70px 70px;
+            grid-template-rows: 70px 70px 70px; gap: 6px; justify-content: center;
+        }
+        .dpad-btn {
+            background: #334155; border: 2px solid #475569; border-radius: 16px;
+            font-size: 30px; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.1s; color: #e2e8f0;
+            -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+        }
+        .dpad-btn:active { background: #e94560; border-color: #e94560; transform: scale(0.9); box-shadow: 0 0 20px rgba(233,69,96,0.5); }
+        .dpad-empty { background: transparent; border: none; pointer-events: none; }
+        #restartBtn {
+            padding: 12px 30px; background: #e94560; color: white; border: none;
+            border-radius: 25px; font-size: 16px; font-weight: 700; cursor: pointer;
+            font-family: inherit; transition: all 0.2s; letter-spacing: 1px;
+        }
+        #restartBtn:active { transform: scale(0.94); background: #c0392b; }
+        #gameOverText { color: #e94560; font-weight: 700; font-size: 20px; text-align: center; display: none; }
+        @media (max-width: 400px) {
+            #dpad { grid-template-columns: 55px 55px 55px; grid-template-rows: 55px 55px 55px; gap: 4px; }
+            .dpad-btn { font-size: 24px; border-radius: 12px; }
+            #gameWrapper { padding: 12px 8px 18px; }
+            #scoreBoard { font-size: 15px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameWrapper">
+        <button id="fsBtn" onclick="toggleFS()">⛶</button>
+        <div id="scoreBoard">
+            <span>🍎 <span id="scoreDisplay">0</span></span>
+            <span>🏆 <span id="highScoreDisplay">0</span></span>
+        </div>
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        <div id="gameOverText">💀 Игра окончена!</div>
+        <div id="dpad">
+            <div class="dpad-empty"></div>
+            <button class="dpad-btn" id="btnUp">⬆️</button>
+            <div class="dpad-empty"></div>
+            <button class="dpad-btn" id="btnLeft">⬅️</button>
+            <button class="dpad-btn" id="btnCenter" style="font-size:14px;font-weight:700;">GO</button>
+            <button class="dpad-btn" id="btnRight">➡️</button>
+            <div class="dpad-empty"></div>
+            <button class="dpad-btn" id="btnDown">⬇️</button>
+            <div class="dpad-empty"></div>
+        </div>
+        <button id="restartBtn">🔄 Новая игра</button>
+    </div>
+
+    <script>
+        // Полный экран
+        function toggleFS() {
+            if(!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(()=>{});
+                document.getElementById('fsBtn').textContent = '✕';
+            } else {
+                document.exitFullscreen();
+                document.getElementById('fsBtn').textContent = '⛶';
+            }
+        }
+        document.addEventListener('fullscreenchange', () => {
+            document.getElementById('fsBtn').textContent = document.fullscreenElement ? '✕' : '⛶';
+        });
+
+        // Игра
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const highScoreDisplay = document.getElementById('highScoreDisplay');
+        const gameOverText = document.getElementById('gameOverText');
+        const GRID = 20;
+        const COUNT = canvas.width / GRID;
+        let snake = [{x:10,y:10}];
+        let food = {x:15,y:15};
+        let dir = {x:0,y:0}, nextDir = {x:0,y:0};
+        let score = 0, highScore = parseInt(localStorage.getItem('snakeHS'))||0;
+        let speed = 100, loop = null, running = false, over = false;
+        highScoreDisplay.textContent = highScore;
+
+        function start() {
+            snake = [{x:10,y:10}]; dir = {x:0,y:0}; nextDir = {x:0,y:0};
+            score = 0; speed = 100; over = false; running = true;
+            scoreDisplay.textContent = score; gameOverText.style.display = 'none';
+            genFood(); if(loop) clearInterval(loop); loop = setInterval(update, speed);
+        }
+
+        function update() {
+            if(!running||over) return;
+            dir = {...nextDir};
+            const head = {...snake[0]};
+            head.x += dir.x; head.y += dir.y;
+            if(head.x<0) head.x=COUNT-1; if(head.x>=COUNT) head.x=0;
+            if(head.y<0) head.y=COUNT-1; if(head.y>=COUNT) head.y=0;
+            if(head.x===food.x && head.y===food.y) {
+                score++; scoreDisplay.textContent = score; genFood();
+                if(score%5===0 && speed>50) { speed-=5; clearInterval(loop); loop = setInterval(update, speed); }
+            } else { snake.pop(); }
+            if(snake.some(s=>s.x===head.x&&s.y===head.y)) { end(); return; }
+            snake.unshift(head); draw();
+        }
+
+        function genFood() {
+            while(true) {
+                const f = {x:Math.floor(Math.random()*COUNT), y:Math.floor(Math.random()*COUNT)};
+                if(!snake.some(s=>s.x===f.x&&s.y===f.y)) { food = f; break; }
+            }
+        }
+
+        function end() {
+            running = false; over = true; clearInterval(loop);
+            gameOverText.style.display = 'block';
+            if(score>highScore) { highScore=score; localStorage.setItem('snakeHS', highScore); highScoreDisplay.textContent = highScore; }
+            draw();
+        }
+
+        function draw() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            ctx.fillStyle = '#0f3460'; ctx.fillRect(0,0,canvas.width,canvas.height);
+            snake.forEach((s,i) => {
+                const x=s.x*GRID, y=s.y*GRID;
+                ctx.fillStyle = i===0?'#2ecc71':'#27ae60';
+                ctx.fillRect(x+1,y+1,GRID-2,GRID-2);
+                if(i===0) {
+                    ctx.fillStyle='white'; let e1,e2,e3,e4;
+                    if(dir.x===1){ e1=x+14;e2=y+5;e3=x+14;e4=y+13; }
+                    else if(dir.x===-1){ e1=x+5;e2=y+5;e3=x+5;e4=y+13; }
+                    else if(dir.y===-1){ e1=x+5;e2=y+5;e3=x+13;e4=y+5; }
+                    else { e1=x+5;e2=y+13;e3=x+13;e4=y+13; }
+                    ctx.beginPath(); ctx.arc(e1,e2,3,0,Math.PI*2); ctx.arc(e3,e4,3,0,Math.PI*2); ctx.fill();
+                }
+            });
+            const fx=food.x*GRID+GRID/2, fy=food.y*GRID+GRID/2;
+            ctx.fillStyle='#e94560'; ctx.beginPath(); ctx.arc(fx,fy,GRID/2-2,0,Math.PI*2); ctx.fill();
+            if(over) { ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(0,0,canvas.width,canvas.height); }
+        }
+
+        function move(dx,dy) {
+            if(over) return;
+            if(dir.x===-dx&&dir.y===-dy&&snake.length>1) return;
+            nextDir = {x:dx,y:dy};
+            if(!running&&!over) { dir={x:dx,y:dy}; running=true; loop=setInterval(update,speed); }
+        }
+
+        document.getElementById('btnUp').addEventListener('pointerdown',e=>{e.preventDefault();move(0,-1);});
+        document.getElementById('btnDown').addEventListener('pointerdown',e=>{e.preventDefault();move(0,1);});
+        document.getElementById('btnLeft').addEventListener('pointerdown',e=>{e.preventDefault();move(-1,0);});
+        document.getElementById('btnRight').addEventListener('pointerdown',e=>{e.preventDefault();move(1,0);});
+        document.getElementById('btnCenter').addEventListener('pointerdown',e=>{e.preventDefault();if(over)start();});
+        document.getElementById('restartBtn').addEventListener('click',start);
+
+        document.addEventListener('keydown',e=>{
+            if(over) return;
+            switch(e.key){
+                case 'ArrowUp':case'w':case'W':e.preventDefault();move(0,-1);break;
+                case 'ArrowDown':case's':case'S':e.preventDefault();move(0,1);break;
+                case 'ArrowLeft':case'a':case'A':e.preventDefault();move(-1,0);break;
+                case 'ArrowRight':case'd':case'D':e.preventDefault();move(1,0);break;
+            }
+        });
+
+        start(); running=false; clearInterval(loop); draw();
+    </script>
+</body>
+</html>
